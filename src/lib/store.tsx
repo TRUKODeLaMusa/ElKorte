@@ -143,12 +143,17 @@ interface ElKorteContextValue {
   adminUpdateTenant: (
     tenantId: string,
     patch: {
+      name?: string;
+      slug?: string;
+      city?: string;
+      whatsappAdmin?: string;
       plan?: TenantPlan;
       status?: TenantStatus;
       waQuotaLimit?: number;
       waQuotaUsed?: number;
     }
   ) => void;
+  adminDeleteTenant: (tenantId: string) => void;
   adminCreateTenant: (input: {
     name: string;
     slug: string;
@@ -1259,24 +1264,61 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
   const adminUpdateTenant = (
     tenantId: string,
     patch: {
+      name?: string;
+      slug?: string;
+      city?: string;
+      whatsappAdmin?: string;
       plan?: TenantPlan;
       status?: TenantStatus;
       waQuotaLimit?: number;
       waQuotaUsed?: number;
     }
   ) => {
+    const cleanPatch = { ...patch };
+    if (cleanPatch.slug !== undefined) {
+      cleanPatch.slug = cleanPatch.slug
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]/g, "-");
+    }
+    if (cleanPatch.whatsappAdmin !== undefined) {
+      cleanPatch.whatsappAdmin = normalizeVePhone(cleanPatch.whatsappAdmin);
+    }
     setState((prev) => ({
       ...prev,
-      tenants: prev.tenants.map((t) => (t.id === tenantId ? { ...t, ...patch } : t)),
+      tenants: prev.tenants.map((t) => (t.id === tenantId ? { ...t, ...cleanPatch } : t)),
+      lastSyncedAt: new Date().toISOString(),
     }));
     const dbPatch: Record<string, unknown> = {};
-    if (patch.plan !== undefined) dbPatch.plan = patch.plan;
-    if (patch.status !== undefined) dbPatch.status = patch.status;
-    if (patch.waQuotaLimit !== undefined) dbPatch.wa_quota_limit = patch.waQuotaLimit;
-    if (patch.waQuotaUsed !== undefined) dbPatch.wa_quota_used = patch.waQuotaUsed;
+    if (cleanPatch.name !== undefined) dbPatch.name = cleanPatch.name.trim();
+    if (cleanPatch.slug !== undefined) dbPatch.slug = cleanPatch.slug;
+    if (cleanPatch.city !== undefined) dbPatch.city = cleanPatch.city.trim();
+    if (cleanPatch.whatsappAdmin !== undefined) dbPatch.whatsapp_admin = cleanPatch.whatsappAdmin;
+    if (cleanPatch.plan !== undefined) dbPatch.plan = cleanPatch.plan;
+    if (cleanPatch.status !== undefined) dbPatch.status = cleanPatch.status;
+    if (cleanPatch.waQuotaLimit !== undefined) dbPatch.wa_quota_limit = cleanPatch.waQuotaLimit;
+    if (cleanPatch.waQuotaUsed !== undefined) dbPatch.wa_quota_used = cleanPatch.waQuotaUsed;
     if (Object.keys(dbPatch).length > 0) {
       void runSb((sb) => sb.from("tenants").update(dbPatch).eq("id", tenantId));
     }
+  };
+
+  const adminDeleteTenant = (tenantId: string) => {
+    if (state.session?.tenantId === tenantId) {
+      setSyncError("No puedes eliminar la barbería principal a la que pertenece tu sesión Super-Admin.");
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      tenants: prev.tenants.filter((t) => t.id !== tenantId),
+      branches: prev.branches.filter((br) => br.tenantId !== tenantId),
+      barbers: prev.barbers.filter((b) => b.tenantId !== tenantId),
+      services: prev.services.filter((s) => s.tenantId !== tenantId),
+      clients: prev.clients.filter((c) => c.tenantId !== tenantId),
+      appointments: prev.appointments.filter((a) => a.tenantId !== tenantId),
+      lastSyncedAt: new Date().toISOString(),
+    }));
+    void runSb((sb) => sb.from("tenants").delete().eq("id", tenantId));
   };
 
   const adminCreateTenant = (input: {
@@ -1487,6 +1529,7 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
         deleteBranch,
         updateBarberSchedule,
         adminUpdateTenant,
+        adminDeleteTenant,
         adminCreateTenant,
         resetDemoData,
       }}

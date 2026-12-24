@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, LogOut, Plus, RotateCcw, Shield } from "lucide-react";
+import { ArrowLeft, Check, LogOut, Pencil, Plus, RotateCcw, Shield, Trash2, X } from "lucide-react";
 import { useElKorte } from "@/lib/store";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { ElKorteMark } from "@/components/Brand";
@@ -18,11 +18,13 @@ export default function SuperAdminPage() {
   const {
     state,
     hydrated,
+    syncError,
     loginStaffByEmail,
     loginStaffWithSupabase,
     loginStaffWithGoogle,
     logoutStaff,
     adminUpdateTenant,
+    adminDeleteTenant,
     adminCreateTenant,
     resetDemoData,
   } = useElKorte();
@@ -38,6 +40,13 @@ export default function SuperAdminPage() {
   const [newWa, setNewWa] = useState("+58");
   const [newPlan, setNewPlan] = useState<TenantPlan>("INDEPENDIENTE");
   const [newError, setNewError] = useState("");
+  const [editingTenantId, setEditingTenantId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editSlug, setEditSlug] = useState("");
+  const [editCity, setEditCity] = useState("");
+  const [editWa, setEditWa] = useState("");
+  const [editError, setEditError] = useState("");
+  const [confirmDeleteTenantId, setConfirmDeleteTenantId] = useState<string | null>(null);
 
   if (!hydrated) {
     return (
@@ -192,6 +201,11 @@ export default function SuperAdminPage() {
         </header>
 
         {/* KPIs */}
+        {syncError && (
+          <div className="rounded-xl border border-red-500/40 bg-red-950/30 px-4 py-2.5 text-xs font-semibold text-red-300">
+            Error de sincronización: {syncError}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-4">
           <div className="rounded-2xl border border-[#1F242B] bg-[#161A1E] p-4">
             <div className="text-xs text-[#9CA3AF]">Barberías totales</div>
@@ -305,9 +319,96 @@ export default function SuperAdminPage() {
           </div>
         )}
 
+        {/* Edit tenant */}
+        {editingTenantId && (
+          <div className="rounded-2xl border border-[#D4FF00]/60 bg-[#161A1E] p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#D4FF00]">Editar barbería</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingTenantId(null);
+                  setEditError("");
+                }}
+                className="text-[#9CA3AF] hover:text-[#F4F1EA]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-4">
+              <input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                placeholder="Nombre"
+                className="rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3 py-2 text-xs"
+              />
+              <input
+                value={editSlug}
+                onChange={(e) => setEditSlug(e.target.value)}
+                placeholder="slug-url"
+                className="rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3 py-2 text-xs font-mono"
+              />
+              <input
+                value={editCity}
+                onChange={(e) => setEditCity(e.target.value)}
+                placeholder="Ciudad"
+                className="rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3 py-2 text-xs"
+              />
+              <input
+                value={editWa}
+                onChange={(e) => setEditWa(e.target.value)}
+                placeholder="+58 WhatsApp"
+                className="rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3 py-2 text-xs tabular-nums"
+              />
+            </div>
+            {editError && <div className="text-xs font-semibold text-red-400">{editError}</div>}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingTenantId(null);
+                  setEditError("");
+                }}
+                className="rounded-lg border border-[#1F242B] px-3 py-1.5 text-xs font-semibold text-[#9CA3AF]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const cleanSlug = editSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
+                  if (!editName.trim() || !cleanSlug) {
+                    setEditError("Escribe un nombre y un slug válido.");
+                    return;
+                  }
+                  if (
+                    state.tenants.some(
+                      (t) => t.slug === cleanSlug && t.id !== editingTenantId
+                    )
+                  ) {
+                    setEditError(`Ya existe otra barbería con el slug /b/${cleanSlug}.`);
+                    return;
+                  }
+                  adminUpdateTenant(editingTenantId, {
+                    name: editName,
+                    slug: cleanSlug,
+                    city: editCity,
+                    whatsappAdmin: editWa,
+                  });
+                  setEditingTenantId(null);
+                  setEditError("");
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#D4FF00] px-4 py-1.5 text-xs font-bold text-[#0B0D0F]"
+              >
+                <Check className="h-3.5 w-3.5" /> Guardar cambios
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Tenants table */}
         <div className="overflow-x-auto rounded-2xl border border-[#1F242B] bg-[#161A1E]">
-          <table className="w-full min-w-[700px] text-left text-xs">
+          <table className="w-full min-w-[760px] text-left text-xs">
             <thead className="border-b border-[#1F242B] text-[#9CA3AF]">
               <tr>
                 <th className="px-4 py-3">Barbería / Link</th>
@@ -315,6 +416,7 @@ export default function SuperAdminPage() {
                 <th className="px-4 py-3">Estado</th>
                 <th className="px-4 py-3">Cuota WA</th>
                 <th className="px-4 py-3">Acceso</th>
+                <th className="px-4 py-3 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1F242B]">
@@ -374,6 +476,53 @@ export default function SuperAdminPage() {
                         ? "Reservas OK"
                         : "Bloqueado"}
                     </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDeleteTenantId(null);
+                          setEditError("");
+                          setEditingTenantId(t.id);
+                          setEditName(t.name);
+                          setEditSlug(t.slug);
+                          setEditCity(t.city);
+                          setEditWa(t.whatsappAdmin);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#1F242B] bg-[#0B0D0F] px-2.5 py-1 text-[11px] font-bold text-[#D4FF00] hover:border-[#D4FF00]/60"
+                      >
+                        <Pencil className="h-3 w-3" /> Editar
+                      </button>
+                      {t.id === state.session?.tenantId ? (
+                        <span
+                          title="No puedes eliminar la barbería principal de tu sesión Super-Admin"
+                          className="rounded-lg border border-[#1F242B] px-2 py-1 text-[10px] text-[#6B7280]"
+                        >
+                          Principal
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (confirmDeleteTenantId === t.id) {
+                              adminDeleteTenant(t.id);
+                              setConfirmDeleteTenantId(null);
+                            } else {
+                              setConfirmDeleteTenantId(t.id);
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                            confirmDeleteTenantId === t.id
+                              ? "border-red-500 bg-red-600 text-white"
+                              : "border-[#1F242B] bg-[#0B0D0F] text-[#9CA3AF] hover:text-red-400"
+                          }`}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          {confirmDeleteTenantId === t.id ? "¿Seguro?" : ""}
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
