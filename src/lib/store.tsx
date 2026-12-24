@@ -197,9 +197,10 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setSyncError(null);
+      const loadedTenants = (tRes.data || []).map(mapTenantRow);
       setState((prev) => ({
         ...prev,
-        tenants: (tRes.data || []).map(mapTenantRow),
+        tenants: loadedTenants,
         branches: (brRes.data || []).map(mapBranchRow),
         barbers: (bRes.data || []).map(mapBarberRow),
         services: (sRes.data || []).map(mapServiceRow),
@@ -207,6 +208,30 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
         appointments: (aRes.data || []).map(mapAppointmentRow),
         lastSyncedAt: new Date().toISOString(),
       }));
+
+      // Si algún tenant aún tiene la tasa placeholder 64.5, sincronizar BCV oficial automáticamente
+      const staleTenants = loadedTenants.filter((t) => t.exchangeRateBcv === 64.5);
+      if (staleTenants.length > 0 && typeof window !== "undefined") {
+        fetch("/api/bcv")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((bcv) => {
+            const liveRate = Number(bcv?.rate);
+            if (!liveRate || Number.isNaN(liveRate)) return;
+            setState((prev) => ({
+              ...prev,
+              tenants: prev.tenants.map((t) =>
+                t.exchangeRateBcv === 64.5 ? { ...t, exchangeRateBcv: liveRate } : t
+              ),
+            }));
+            for (const st of staleTenants) {
+              void supabase
+                .from("tenants")
+                .update({ exchange_rate_bcv: liveRate })
+                .eq("id", st.id);
+            }
+          })
+          .catch(() => undefined);
+      }
     } catch {
       setSyncError("Sin conexión para sincronizar con Supabase.");
     }
@@ -1423,6 +1448,24 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
 
     if (isSupabaseConfigured && supabaseAuthed) {
       void (async () => {
+        let initialBcv = 64.5;
+        try {
+          const bcvRes = await fetch("/api/bcv");
+          if (bcvRes.ok) {
+            const bcvData = await bcvRes.json();
+            if (bcvData?.ok && Number(bcvData.rate) > 0) {
+              initialBcv = Number(bcvData.rate);
+              setState((prev) => ({
+                ...prev,
+                tenants: prev.tenants.map((t) =>
+                  t.id === tenantId ? { ...t, exchangeRateBcv: initialBcv } : t
+                ),
+              }));
+            }
+          }
+        } catch {
+          // fallback to default
+        }
         await runSb((sb) =>
           sb.from("tenants").insert({
             id: tenantId,
@@ -1437,7 +1480,7 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
             wa_quota_used: 0,
             reminder_offset_hours: 3,
             cancel_window_hours: 6,
-            exchange_rate_bcv: 64.5,
+            exchange_rate_bcv: initialBcv,
             pago_movil_json: pagoMovil,
             loyalty_config_json: { ...DEFAULT_LOYALTY_CONFIG },
             trial_ends_at: trialEndsAt,
