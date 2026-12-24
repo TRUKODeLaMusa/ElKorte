@@ -382,10 +382,10 @@ export default function TenantBookingPage() {
         <ElKorteLogo />
         <h1 className="font-display text-2xl font-bold">Barbería no encontrada</h1>
         <p className="text-sm text-[#9CA3AF]">
-          Revisa el enlace o prueba la demo de Barbería El Chamo.
+          Revisa el enlace o prueba la demo de Ponte Chiki Barbería.
         </p>
         <Link
-          href="/b/barberia-el-chamo"
+          href="/b/ponte-chiki-barberia"
           className="rounded-xl bg-[#D4FF00] px-5 py-3 text-sm font-bold text-[#0B0D0F]"
         >
           Ir a demo

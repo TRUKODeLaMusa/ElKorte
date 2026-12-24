@@ -242,7 +242,7 @@ export default function ReservaStatusPage() {
           Este enlace pudo expirar o no existe en tu dispositivo.
         </p>
         <Link
-          href="/b/barberia-el-chamo"
+          href="/b/ponte-chiki-barberia"
           className="rounded-xl bg-[#D4FF00] px-5 py-3 text-sm font-bold text-[#0B0D0F]"
         >
           Reservar nuevo turno

@@ -107,7 +107,7 @@ export default function LandingPage() {
               Planes
             </a>
             <Link
-              href="/b/barberia-el-chamo"
+              href="/b/ponte-chiki-barberia"
               className="hover:text-[#D4FF00] transition-colors"
             >
               Ver Demo
@@ -187,7 +187,7 @@ export default function LandingPage() {
                 Activar prueba gratis (7 días)
               </a>
               <Link
-                href="/b/barberia-el-chamo"
+                href="/b/ponte-chiki-barberia"
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#D4FF00] px-6 py-3.5 text-sm font-bold text-[#0B0D0F] hover:brightness-105 transition"
               >
                 <CalendarCheck2 className="h-4 w-4" />
@@ -387,10 +387,10 @@ export default function LandingPage() {
             </blockquote>
             <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
               <Link
-                href="/b/barberia-el-chamo"
+                href="/b/ponte-chiki-barberia"
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#D4FF00] px-6 py-3.5 text-sm font-bold text-[#0B0D0F] hover:brightness-105 transition"
               >
-                Ver demo Barbería El Chamo
+                Ver demo Ponte Chiki Barbería
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link

@@ -252,7 +252,7 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
               </span>
             )}
             <Link
-              href={`/b/${tenant?.slug || "barberia-el-chamo"}`}
+              href={`/b/${tenant?.slug || "ponte-chiki-barberia"}`}
               className="hidden rounded-lg border border-[#1F242B] bg-[#161A1E] px-2.5 py-1.5 text-[11px] font-semibold text-[#C9CDD3] hover:border-[#D4FF00]/50 sm:inline-flex"
             >
               Ver link público
