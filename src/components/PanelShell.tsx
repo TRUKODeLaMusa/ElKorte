@@ -35,6 +35,7 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
     loginStaffWithSupabase,
     loginStaffWithGoogle,
     logoutStaff,
+    switchAdminTenant,
   } = useElKorte();
   const [sbEmail, setSbEmail] = useState("");
   const [sbPassword, setSbPassword] = useState("");
@@ -231,6 +232,20 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {state.session.role === "SUPER_ADMIN" && state.tenants.length > 1 && (
+              <select
+                value={state.session.tenantId}
+                onChange={(e) => switchAdminTenant(e.target.value)}
+                title="Cambiar barbería activa"
+                className="max-w-[150px] truncate rounded-lg border border-[#D4FF00]/40 bg-[#161A1E] px-2.5 py-1.5 text-[11px] font-bold text-[#D4FF00] focus:outline-none"
+              >
+                {state.tenants.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
             {isOffline && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-1 text-[10px] font-bold text-amber-300">
                 <WifiOff className="h-3 w-3" /> Offline

@@ -26,6 +26,7 @@ export default function SuperAdminPage() {
     adminUpdateTenant,
     adminDeleteTenant,
     adminCreateTenant,
+    upsertBranch,
     resetDemoData,
   } = useElKorte();
 
@@ -38,6 +39,7 @@ export default function SuperAdminPage() {
   const [newSlug, setNewSlug] = useState("");
   const [newCity, setNewCity] = useState("Caracas");
   const [newWa, setNewWa] = useState("+58");
+  const [newOwnerEmail, setNewOwnerEmail] = useState("");
   const [newPlan, setNewPlan] = useState<TenantPlan>("INDEPENDIENTE");
   const [newError, setNewError] = useState("");
   const [editingTenantId, setEditingTenantId] = useState<string | null>(null);
@@ -45,6 +47,8 @@ export default function SuperAdminPage() {
   const [editSlug, setEditSlug] = useState("");
   const [editCity, setEditCity] = useState("");
   const [editWa, setEditWa] = useState("");
+  const [editAddress, setEditAddress] = useState("");
+  const [editMapsUrl, setEditMapsUrl] = useState("");
   const [editError, setEditError] = useState("");
   const [confirmDeleteTenantId, setConfirmDeleteTenantId] = useState<string | null>(null);
 
@@ -245,7 +249,7 @@ export default function SuperAdminPage() {
         </div>
 
         {showNew && (
-          <div className="grid gap-3 rounded-2xl border border-[#D4FF00]/40 bg-[#161A1E] p-4 sm:grid-cols-5">
+          <div className="grid gap-3 rounded-2xl border border-[#D4FF00]/40 bg-[#161A1E] p-4 sm:grid-cols-6">
             <input
               value={newName}
               onChange={(e) => {
@@ -273,6 +277,13 @@ export default function SuperAdminPage() {
               placeholder="+58 WhatsApp"
               className="rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3 py-2 text-xs tabular-nums"
             />
+            <input
+              type="email"
+              value={newOwnerEmail}
+              onChange={(e) => setNewOwnerEmail(e.target.value)}
+              placeholder="Correo Google dueño (opcional)"
+              className="rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3 py-2 text-xs"
+            />
             <div className="flex gap-2">
               <select
                 value={newPlan}
@@ -284,6 +295,7 @@ export default function SuperAdminPage() {
                 <option value="MULTI_SEDE">$45</option>
               </select>
               <button
+                type="button"
                 onClick={() => {
                   const cleanSlug = newSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
                   if (!newName.trim() || !cleanSlug) {
@@ -300,10 +312,12 @@ export default function SuperAdminPage() {
                     city: newCity,
                     whatsappAdmin: newWa,
                     plan: newPlan,
+                    ownerEmail: newOwnerEmail || undefined,
                   });
                   setNewError("");
                   setNewName("");
                   setNewSlug("");
+                  setNewOwnerEmail("");
                   setShowNew(false);
                 }}
                 className="rounded-xl bg-[#25D366] px-3 py-2 text-xs font-bold text-[#0B0D0F]"
@@ -312,7 +326,7 @@ export default function SuperAdminPage() {
               </button>
             </div>
             {newError && (
-              <div className="sm:col-span-5 text-xs font-semibold text-red-400">
+              <div className="sm:col-span-6 text-xs font-semibold text-red-400">
                 {newError}
               </div>
             )}
@@ -361,6 +375,20 @@ export default function SuperAdminPage() {
                 className="rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3 py-2 text-xs tabular-nums"
               />
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                value={editAddress}
+                onChange={(e) => setEditAddress(e.target.value)}
+                placeholder="Dirección exacta de la sede (ej. Av. Francisco de Miranda, Local 4)"
+                className="rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3 py-2 text-xs"
+              />
+              <input
+                value={editMapsUrl}
+                onChange={(e) => setEditMapsUrl(e.target.value)}
+                placeholder="Enlace Google Maps (opcional)"
+                className="rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3 py-2 text-xs"
+              />
+            </div>
             {editError && <div className="text-xs font-semibold text-red-400">{editError}</div>}
             <div className="flex justify-end gap-2">
               <button
@@ -395,6 +423,18 @@ export default function SuperAdminPage() {
                     city: editCity,
                     whatsappAdmin: editWa,
                   });
+                  if (editAddress.trim()) {
+                    const primaryBranch = state.branches.find(
+                      (br) => br.tenantId === editingTenantId
+                    );
+                    upsertBranch({
+                      id: primaryBranch?.id,
+                      tenantId: editingTenantId,
+                      name: primaryBranch?.name || `Sede ${editCity.trim() || "Principal"}`,
+                      address: editAddress.trim(),
+                      mapsUrl: editMapsUrl.trim() || primaryBranch?.mapsUrl || "https://maps.google.com",
+                    });
+                  }
                   setEditingTenantId(null);
                   setEditError("");
                 }}
@@ -420,7 +460,9 @@ export default function SuperAdminPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1F242B]">
-              {state.tenants.map((t) => (
+              {state.tenants.map((t) => {
+                const mainBranch = state.branches.find((br) => br.tenantId === t.id);
+                return (
                 <tr key={t.id}>
                   <td className="px-4 py-3">
                     <div className="font-display text-sm font-bold text-[#F4F1EA]">
@@ -432,6 +474,11 @@ export default function SuperAdminPage() {
                     >
                       /b/{t.slug}
                     </Link>
+                    {mainBranch && (
+                      <div className="mt-0.5 text-[10px] text-[#9CA3AF] truncate max-w-[220px]">
+                        {mainBranch.address}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <select
@@ -489,6 +536,8 @@ export default function SuperAdminPage() {
                           setEditSlug(t.slug);
                           setEditCity(t.city);
                           setEditWa(t.whatsappAdmin);
+                          setEditAddress(mainBranch?.address || "");
+                          setEditMapsUrl(mainBranch?.mapsUrl || "");
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-[#1F242B] bg-[#0B0D0F] px-2.5 py-1 text-[11px] font-bold text-[#D4FF00] hover:border-[#D4FF00]/60"
                       >
@@ -525,7 +574,8 @@ export default function SuperAdminPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

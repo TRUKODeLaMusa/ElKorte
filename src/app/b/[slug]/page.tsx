@@ -235,8 +235,27 @@ export default function TenantBookingPage() {
   const [remoteTrusted, setRemoteTrusted] = useState<{ name: string; hasLastCut: boolean } | null>(null);
   const [remoteReferrer, setRemoteReferrer] = useState<{ name: string; isSelfReferral: boolean } | null>(null);
   const [holdToken, setHoldToken] = useState<string | null>(null);
+  const [holdExpiresAt, setHoldExpiresAt] = useState<string | null>(null);
+  const [holdSecondsLeft, setHoldSecondsLeft] = useState<number | null>(null);
   const [holdingSlot, setHoldingSlot] = useState(false);
   const [holdError, setHoldError] = useState("");
+
+  useEffect(() => {
+    if (!holdExpiresAt || step !== 3) {
+      setHoldSecondsLeft(null);
+      return;
+    }
+    const tick = () => {
+      const diff = Math.max(
+        0,
+        Math.floor((new Date(holdExpiresAt).getTime() - Date.now()) / 1000)
+      );
+      setHoldSecondsLeft(diff);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [holdExpiresAt, step]);
 
   useEffect(() => {
     if (typeof window === "undefined" || queryApplied) return;
@@ -686,8 +705,12 @@ export default function TenantBookingPage() {
                         setSelectedServiceId(srv.id);
                         if (exclusiveBarber) {
                           setSelectedBarberId(exclusiveBarber.id);
-                        } else if (!selectedBarberId && barbers[0]) {
-                          setSelectedBarberId(barbers[0].id);
+                        } else if (
+                          !selectedBarberId ||
+                          !visibleBarbers.some((vb) => vb.id === selectedBarberId)
+                        ) {
+                          const firstBarber = visibleBarbers[0] || barbers[0];
+                          if (firstBarber) setSelectedBarberId(firstBarber.id);
                         }
                         setSelectedSlot(null);
                         setStep(2);
@@ -899,6 +922,7 @@ export default function TenantBookingPage() {
                             return;
                           }
                           setHoldToken(data.holdToken || null);
+                          setHoldExpiresAt(data.holdExpiresAt || null);
                         } catch {
                           setHoldError("Error de red al apartar el horario.");
                           return;
@@ -925,9 +949,17 @@ export default function TenantBookingPage() {
                     <div className="text-xs font-bold uppercase tracking-wider text-[#D4FF00]">
                       Resumen de tu turno
                     </div>
-                    {holdToken && (
-                      <span className="rounded-full bg-[#D4FF00]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#D4FF00]">
-                        Apartado 5 min
+                    {holdToken && holdSecondsLeft !== null && (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                          holdSecondsLeft > 0
+                            ? "bg-[#D4FF00]/15 text-[#D4FF00]"
+                            : "bg-amber-500/20 text-amber-300"
+                        }`}
+                      >
+                        {holdSecondsLeft > 0
+                          ? `Apartado ${String(Math.floor(holdSecondsLeft / 60)).padStart(2, "0")}:${String(holdSecondsLeft % 60).padStart(2, "0")}`
+                          : "Bloqueo expirado"}
                       </span>
                     )}
                   </div>

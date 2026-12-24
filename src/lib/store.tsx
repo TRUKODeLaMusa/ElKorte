@@ -81,6 +81,7 @@ interface ElKorteContextValue {
     redirectPath?: string
   ) => Promise<{ ok: boolean; error?: string }>;
   logoutStaff: () => void;
+  switchAdminTenant: (tenantId: string) => void;
   // Public booking
   findTrustedClient: (tenantId: string, phoneRaw: string) => Client | undefined;
   findReferrerByCode: (tenantId: string, codeRaw: string) => Client | undefined;
@@ -160,6 +161,7 @@ interface ElKorteContextValue {
     city: string;
     whatsappAdmin: string;
     plan: TenantPlan;
+    ownerEmail?: string;
   }) => void;
   resetDemoData: () => void;
 }
@@ -172,6 +174,8 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
   const [isOffline, setIsOffline] = useState(false);
   const [supabaseAuthed, setSupabaseAuthed] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const tenantPatchTimerRef = React.useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const tenantPendingDbPatchRef = React.useRef<Record<string, Record<string, unknown>>>({});
 
   const loadSupabaseWorkspace = async () => {
     const supabase = getSupabaseClient();
@@ -447,6 +451,17 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
     setSupabaseAuthed(false);
     setSyncError(null);
     setState((prev) => ({ ...prev, session: null }));
+  };
+
+  const switchAdminTenant = (tenantId: string) => {
+    setState((prev) => {
+      if (!prev.session || prev.session.role !== "SUPER_ADMIN") return prev;
+      if (!prev.tenants.some((t) => t.id === tenantId)) return prev;
+      return {
+        ...prev,
+        session: { ...prev.session, tenantId },
+      };
+    });
   };
 
   const findTrustedClient = (tenantId: string, phoneRaw: string): Client | undefined => {
@@ -1084,7 +1099,19 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
     if (patch.pagoMovil !== undefined) dbPatch.pago_movil_json = patch.pagoMovil;
     if (patch.loyalty !== undefined) dbPatch.loyalty_config_json = patch.loyalty;
     if (Object.keys(dbPatch).length > 0) {
-      void runSb((sb) => sb.from("tenants").update(dbPatch).eq("id", tenantId));
+      const merged = { ...(tenantPendingDbPatchRef.current[tenantId] || {}), ...dbPatch };
+      tenantPendingDbPatchRef.current[tenantId] = merged;
+      if (tenantPatchTimerRef.current[tenantId]) {
+        clearTimeout(tenantPatchTimerRef.current[tenantId]);
+      }
+      tenantPatchTimerRef.current[tenantId] = setTimeout(() => {
+        const payload = tenantPendingDbPatchRef.current[tenantId];
+        delete tenantPendingDbPatchRef.current[tenantId];
+        delete tenantPatchTimerRef.current[tenantId];
+        if (payload && Object.keys(payload).length > 0) {
+          void runSb((sb) => sb.from("tenants").update(payload).eq("id", tenantId));
+        }
+      }, 400);
     }
   };
 
@@ -1179,6 +1206,20 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
 
   const deleteBarber = (barberId: string) => {
     if (state.session?.barberId === barberId) return;
+    const hasAppointments = state.appointments.some((a) => a.barberId === barberId);
+    if (hasAppointments) {
+      setState((prev) => ({
+        ...prev,
+        barbers: prev.barbers.map((b) =>
+          b.id === barberId ? { ...b, isActive: false } : b
+        ),
+        lastSyncedAt: new Date().toISOString(),
+      }));
+      void runSb((sb) =>
+        sb.from("barbers").update({ is_active: false }).eq("id", barberId)
+      );
+      return;
+    }
     setState((prev) => {
       if (prev.session?.barberId === barberId) return prev;
       return {
@@ -1324,7 +1365,19 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
     if (cleanPatch.waQuotaLimit !== undefined) dbPatch.wa_quota_limit = cleanPatch.waQuotaLimit;
     if (cleanPatch.waQuotaUsed !== undefined) dbPatch.wa_quota_used = cleanPatch.waQuotaUsed;
     if (Object.keys(dbPatch).length > 0) {
-      void runSb((sb) => sb.from("tenants").update(dbPatch).eq("id", tenantId));
+      const merged = { ...(tenantPendingDbPatchRef.current[tenantId] || {}), ...dbPatch };
+      tenantPendingDbPatchRef.current[tenantId] = merged;
+      if (tenantPatchTimerRef.current[tenantId]) {
+        clearTimeout(tenantPatchTimerRef.current[tenantId]);
+      }
+      tenantPatchTimerRef.current[tenantId] = setTimeout(() => {
+        const payload = tenantPendingDbPatchRef.current[tenantId];
+        delete tenantPendingDbPatchRef.current[tenantId];
+        delete tenantPatchTimerRef.current[tenantId];
+        if (payload && Object.keys(payload).length > 0) {
+          void runSb((sb) => sb.from("tenants").update(payload).eq("id", tenantId));
+        }
+      }, 400);
     }
   };
 
@@ -1352,10 +1405,13 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
     city: string;
     whatsappAdmin: string;
     plan: TenantPlan;
+    ownerEmail?: string;
   }) => {
     const cleanSlug = input.slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
     if (state.tenants.some((t) => t.slug === cleanSlug)) return;
 
+    const ownerEmail =
+      input.ownerEmail?.trim().toLowerCase() || `admin@${cleanSlug}.ve`;
     const tenantId = crypto.randomUUID();
     const branchId = crypto.randomUUID();
     const barberId = crypto.randomUUID();
@@ -1418,7 +1474,7 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
             id: barberId,
             tenantId,
             branchId,
-            emailGoogle: `admin@${cleanSlug}.ve`,
+            emailGoogle: ownerEmail,
             role: "OWNER",
             name: input.name.trim(),
             phoneWa: normalizedWa,
@@ -1500,7 +1556,7 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
             id: barberId,
             tenant_id: tenantId,
             branch_id: branchId,
-            email_google: `admin@${cleanSlug}.ve`,
+            email_google: ownerEmail,
             role: "OWNER",
             name: input.name.trim(),
             phone_wa: normalizedWa,
@@ -1550,6 +1606,7 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
         loginStaffWithSupabase,
         loginStaffWithGoogle,
         logoutStaff,
+        switchAdminTenant,
         findTrustedClient,
         findReferrerByCode,
         createAppointment,

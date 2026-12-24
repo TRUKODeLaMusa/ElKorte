@@ -57,10 +57,32 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
 
+  let bcvUpdated: number | null = null;
+  try {
+    const bcvRes = await fetch("https://ve.dolarapi.com/v1/dolares/oficial", {
+      cache: "no-store",
+    });
+    if (bcvRes.ok) {
+      const bcvJson = (await bcvRes.json()) as { promedio?: number };
+      const rate = Number(bcvJson?.promedio);
+      if (rate > 0 && !Number.isNaN(rate)) {
+        const rounded = Number(rate.toFixed(2));
+        await supabase
+          .from("tenants")
+          .update({ exchange_rate_bcv: rounded })
+          .neq("exchange_rate_bcv", rounded);
+        bcvUpdated = rounded;
+      }
+    }
+  } catch {
+    // No bloquear el cron si ve.dolarapi.com no responde
+  }
+
   return NextResponse.json({
     ok: true,
     mode: "supabase",
     timestamp: nowIso,
     cleanedHolds: data?.length ?? 0,
+    bcvRate: bcvUpdated,
   });
 }
