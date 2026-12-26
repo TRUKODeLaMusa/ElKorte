@@ -441,21 +441,11 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
   const loginStaffWithGoogle = async (
     redirectPath = "/panel/agenda"
   ): Promise<{ ok: boolean; error?: string }> => {
-    const supabase = getSupabaseClient();
-    if (!supabase) {
+    if (!isSupabaseConfigured) {
       return { ok: false, error: "Supabase no está configurado." };
     }
-    const redirectTo =
-      typeof window !== "undefined"
-        ? `${window.location.origin}${redirectPath}`
-        : undefined;
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: redirectTo ? { redirectTo } : undefined,
-    });
-    if (error) return { ok: false, error: error.message };
-    if (data?.url && typeof window !== "undefined") {
-      window.location.assign(data.url);
+    if (typeof window !== "undefined") {
+      window.location.assign(`/api/auth/google?next=${encodeURIComponent(redirectPath)}`);
     }
     return { ok: true };
   };
