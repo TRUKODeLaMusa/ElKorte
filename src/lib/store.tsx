@@ -168,7 +168,7 @@ const ElKorteContext = createContext<ElKorteContextValue | null>(null);
 export function ElKorteProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState>(() => buildInitialState());
   const [hydrated, setHydrated] = useState(false);
-  const [authChecking, setAuthChecking] = useState(isSupabaseConfigured);
+  const [authChecking, setAuthChecking] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
   const [supabaseAuthed, setSupabaseAuthed] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -295,6 +295,17 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return;
 
     let active = true;
+    const isOAuthReturn =
+      typeof window !== "undefined" &&
+      (window.location.hash.includes("access_token=") ||
+        window.location.search.includes("code="));
+    if (isOAuthReturn) {
+      setAuthChecking(true);
+    }
+    const safetyTimer = setTimeout(() => {
+      if (active) setAuthChecking(false);
+    }, 3500);
+
     const syncFromSession = async (
       authUser: { email?: string; app_metadata?: { provider?: string; providers?: string[] } } | null | undefined
     ) => {
@@ -391,6 +402,7 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       active = false;
+      clearTimeout(safetyTimer);
       sub.subscription.unsubscribe();
     };
   }, [hydrated]);
