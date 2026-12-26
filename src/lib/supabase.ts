@@ -10,7 +10,11 @@ let cachedClient: SupabaseClient | null = null;
 export function getSupabaseClient(): SupabaseClient | null {
   if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) return null;
   if (!cachedClient) {
-    cachedClient = createClient(supabaseUrl, supabaseAnonKey);
+    const clientUrl =
+      typeof window !== "undefined" && window.location?.origin
+        ? `${window.location.origin}/api/sb`
+        : supabaseUrl;
+    cachedClient = createClient(clientUrl, supabaseAnonKey);
   }
   return cachedClient;
 }
