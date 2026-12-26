@@ -1077,7 +1077,7 @@ export default function TenantBookingPage() {
                             <>Código de 6 dígitos enviado a tu WhatsApp. Revisa tus mensajes.</>
                           ) : (
                             <>
-                              <strong>Modo Mock Local:</strong> tu código WhatsApp es{" "}
+                              <strong>Verificación rápida (Demo):</strong> tu código es{" "}
                               <span className="font-display text-sm font-bold tabular-nums underline">
                                 {otpSentCode}
                               </span>

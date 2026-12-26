@@ -150,7 +150,11 @@ export async function POST(req: Request) {
     });
   }
 
-  if (process.env.NODE_ENV === "production" || waPhoneId) {
+  const demoOtpAllowed =
+    process.env.OTP_DEMO_MODE === "true" ||
+    (process.env.NODE_ENV !== "production" && !waPhoneId);
+
+  if (!demoOtpAllowed) {
     if (insertedOtp?.id) {
       await supabase.from("otp_verifications").delete().eq("id", insertedOtp.id);
     }
