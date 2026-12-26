@@ -83,7 +83,7 @@ const PLANS = [
   },
 ];
 
-const ADMIN_WA = "+584121234567";
+const ADMIN_WA = "+584264225228";
 
 export default function LandingPage() {
   const trialWaHref = buildWaLink(
