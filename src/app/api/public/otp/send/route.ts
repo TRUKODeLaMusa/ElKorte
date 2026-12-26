@@ -150,6 +150,19 @@ export async function POST(req: Request) {
     });
   }
 
+  if (process.env.NODE_ENV === "production" || waPhoneId) {
+    if (insertedOtp?.id) {
+      await supabase.from("otp_verifications").delete().eq("id", insertedOtp.id);
+    }
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "WhatsApp Cloud API no está configurado completamente en el servidor.",
+      },
+      { status: 503 }
+    );
+  }
+
   return NextResponse.json({
     ok: true,
     mode: "mock",

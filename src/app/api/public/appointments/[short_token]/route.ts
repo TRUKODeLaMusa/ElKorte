@@ -33,7 +33,7 @@ export async function GET(
     return NextResponse.json({ ok: false, error: "Turno no encontrado." }, { status: 404 });
   }
 
-  const [tenantRes, barberRes, serviceRes, branchRes, clientRes] = await Promise.all([
+  const [tenantRes, barberRes, serviceRes, branchesRes, clientRes] = await Promise.all([
     supabase
       .from("tenants")
       .select(
@@ -43,7 +43,7 @@ export async function GET(
       .maybeSingle(),
     supabase
       .from("barbers")
-      .select("id, name, specialty")
+      .select("id, branch_id, name, specialty")
       .eq("id", apt.barber_id)
       .maybeSingle(),
     apt.service_id
@@ -56,9 +56,7 @@ export async function GET(
     supabase
       .from("branches")
       .select("id, name, address, maps_url")
-      .eq("tenant_id", apt.tenant_id)
-      .limit(1)
-      .maybeSingle(),
+      .eq("tenant_id", apt.tenant_id),
     apt.client_id
       ? supabase
           .from("clients")
@@ -72,6 +70,14 @@ export async function GET(
     return NextResponse.json({ ok: false, error: "Barbería no encontrada." }, { status: 404 });
   }
 
+  const branchList = branchesRes.data ?? [];
+  const matchedBranch =
+    (barberRes.data?.branch_id
+      ? branchList.find((br) => br.id === barberRes.data?.branch_id)
+      : undefined) ||
+    branchList[0] ||
+    null;
+
   return NextResponse.json({
     ok: true,
     mode: "supabase",
@@ -79,7 +85,7 @@ export async function GET(
     tenant: tenantRes.data,
     barber: barberRes.data,
     service: serviceRes.data,
-    branch: branchRes.data,
+    branch: matchedBranch,
     client: clientRes.data,
   });
 }

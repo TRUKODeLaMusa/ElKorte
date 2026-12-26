@@ -72,7 +72,9 @@ export default function TenantBookingPage() {
       return;
     }
     let cancelled = false;
-    fetch(`/api/public/tenant/${encodeURIComponent(slug)}`)
+    fetch(`/api/public/tenant/${encodeURIComponent(slug)}`, {
+      signal: AbortSignal.timeout(6000),
+    })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data?.ok || data.mode !== "supabase" || !data.tenant) return;

@@ -72,11 +72,13 @@ export default function PanelAgendaPage() {
   const [showWalkIn, setShowWalkIn] = useState(false);
   const [walkName, setWalkName] = useState("");
   const [walkPhone, setWalkPhone] = useState("+58");
+  const [walkTime, setWalkTime] = useState("11:00");
   const [walkServiceId, setWalkServiceId] = useState(services[0]?.id || "");
   const [walkBarberId, setWalkBarberId] = useState(
     isIndividualBarber && currentBarberId ? currentBarberId : barbers[0]?.id || ""
   );
   const [walkError, setWalkError] = useState("");
+  const [confirmCancelAptId, setConfirmCancelAptId] = useState<string | null>(null);
 
   const [payModalId, setPayModalId] = useState<string | null>(null);
   const [payMethod, setPayMethod] = useState<PaymentMethod>("PAGO_MOVIL");
@@ -125,7 +127,7 @@ export default function PanelAgendaPage() {
     const startDate =
       selectedDate === todayKey
         ? new Date()
-        : new Date(caracasLocalToUtcIso(selectedDate, "11:00"));
+        : new Date(caracasLocalToUtcIso(selectedDate, walkTime || "11:00"));
     const endDate = new Date(startDate.getTime() + srv.durationMin * 60000);
     const created = createAppointment({
       tenantId: tenant.id,
@@ -440,14 +442,22 @@ export default function PanelAgendaPage() {
                     )}
                     {(apt.status === "CONFIRMED" || apt.status === "PENDING") && (
                       <button
+                        type="button"
                         onClick={() => {
-                          if (window.confirm(`¿Cancelar la cita de ${apt.bookedForName}?`)) {
+                          if (confirmCancelAptId === apt.id) {
                             updateAppointmentStatus(apt.id, "CANCELLED");
+                            setConfirmCancelAptId(null);
+                          } else {
+                            setConfirmCancelAptId(apt.id);
                           }
                         }}
-                        className="rounded-lg border border-[#1F242B] bg-[#0B0D0F] px-2.5 py-1.5 text-[11px] text-[#9CA3AF] hover:text-red-400"
+                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                          confirmCancelAptId === apt.id
+                            ? "border-red-500 bg-red-600 text-white"
+                            : "border-[#1F242B] bg-[#0B0D0F] text-[#9CA3AF] hover:text-red-400"
+                        }`}
                       >
-                        Cancelar
+                        {confirmCancelAptId === apt.id ? "¿Seguro?" : "Cancelar"}
                       </button>
                     )}
                   </div>
@@ -486,6 +496,17 @@ export default function PanelAgendaPage() {
               placeholder="WhatsApp (opcional)"
               className="w-full rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3 py-2.5 text-sm tabular-nums"
             />
+            {selectedDate !== todayKey && (
+              <label className="block text-[11px] text-[#9CA3AF]">
+                Hora del turno ({selectedDate})
+                <input
+                  type="time"
+                  value={walkTime}
+                  onChange={(e) => setWalkTime(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3 py-2 text-sm font-bold tabular-nums text-[#D4FF00]"
+                />
+              </label>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={walkServiceId || services[0]?.id}

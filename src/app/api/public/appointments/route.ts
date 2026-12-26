@@ -300,8 +300,11 @@ export async function POST(req: Request) {
       .from("appointments")
       .update({
         client_id: clientId,
+        service_id: service.id,
         booked_for_name: bookedForName,
         phone_wa: phoneWa,
+        start_at: new Date(startMs).toISOString(),
+        end_at: new Date(endMs).toISOString(),
         status: "CONFIRMED",
         hold_expires_at: null,
         amount_usd_ref: finalAmountUsd,

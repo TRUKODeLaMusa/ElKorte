@@ -67,16 +67,13 @@ interface CreateAppointmentInput {
 interface ElKorteContextValue {
   state: AppState;
   hydrated: boolean;
+  authChecking: boolean;
   isOffline: boolean;
   supabaseAuthed: boolean;
   syncError: string | null;
   refreshWorkspace: () => Promise<void>;
-  // Session / Auth (Supabase Auth + mock selector)
+  // Session / Auth (Google OAuth + mock selector)
   loginStaffByEmail: (email: string) => StaffSession | null;
-  loginStaffWithSupabase: (
-    email: string,
-    password: string
-  ) => Promise<{ ok: boolean; error?: string }>;
   loginStaffWithGoogle: (
     redirectPath?: string
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -171,6 +168,7 @@ const ElKorteContext = createContext<ElKorteContextValue | null>(null);
 export function ElKorteProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState>(() => buildInitialState());
   const [hydrated, setHydrated] = useState(false);
+  const [authChecking, setAuthChecking] = useState(isSupabaseConfigured);
   const [isOffline, setIsOffline] = useState(false);
   const [supabaseAuthed, setSupabaseAuthed] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -296,24 +294,55 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
     const supabase = getSupabaseClient();
     if (!supabase) return;
 
-    const syncFromAuthEmail = async (email: string | undefined) => {
+    let active = true;
+    const syncFromSession = async (
+      authUser: { email?: string; app_metadata?: { provider?: string; providers?: string[] } } | null | undefined
+    ) => {
+      const email = authUser?.email;
       if (!email) {
-        setSupabaseAuthed(false);
+        if (active) {
+          setSupabaseAuthed(false);
+          setAuthChecking(false);
+        }
         return;
       }
-      const { data: barber } = await supabase
+      const provider = authUser?.app_metadata?.provider;
+      const providers = authUser?.app_metadata?.providers || [];
+      if (provider !== "google" && !providers.includes("google")) {
+        if (active) {
+          setSupabaseAuthed(false);
+          setSyncError("El acceso está restringido únicamente a cuentas de Google.");
+          setAuthChecking(false);
+        }
+        await supabase.auth.signOut().catch(() => undefined);
+        return;
+      }
+      const { data: barber, error: barberErr } = await supabase
         .from("barbers")
         .select("id, tenant_id, email_google, role, name, is_active")
         .ilike("email_google", email.trim())
         .eq("is_active", true)
         .maybeSingle();
 
+      if (barberErr) {
+        if (active) {
+          setSupabaseAuthed(false);
+          setSyncError(`Error consultando tu perfil de barbero: ${barberErr.message}`);
+          setAuthChecking(false);
+        }
+        return;
+      }
+
       if (!barber) {
-        setSupabaseAuthed(false);
-        setSyncError("Tu cuenta de Google no está registrada como barbero activo.");
+        if (active) {
+          setSupabaseAuthed(false);
+          setSyncError(`Tu cuenta de Google (${email}) no está registrada como barbero activo.`);
+          setAuthChecking(false);
+        }
         await supabase.auth.signOut().catch(() => undefined);
         return;
       }
+      if (!active) return;
       setSupabaseAuthed(true);
       setState((prev) => ({
         ...prev,
@@ -325,25 +354,43 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
           barberId: barber.id,
         },
       }));
+      setAuthChecking(false);
       await loadSupabaseWorkspace();
     };
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session?.user?.email) {
-        syncFromAuthEmail(data.session.user.email).catch(() => undefined);
-      }
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (error && active) {
+          setSyncError(error.message);
+        }
+        if (data.session?.user?.email) {
+          return syncFromSession(data.session.user);
+        }
+        if (active) setAuthChecking(false);
+      })
+      .catch(() => {
+        if (active) setAuthChecking(false);
+      });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user?.email) {
-        syncFromAuthEmail(session.user.email).catch(() => undefined);
+        if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
+          syncFromSession(session.user).catch(() => {
+            if (active) setAuthChecking(false);
+          });
+        }
       } else {
-        setSupabaseAuthed(false);
-        setState((prev) => ({ ...prev, session: null }));
+        if (active) {
+          setSupabaseAuthed(false);
+          setAuthChecking(false);
+          setState((prev) => ({ ...prev, session: null }));
+        }
       }
     });
 
     return () => {
+      active = false;
       sub.subscription.unsubscribe();
     };
   }, [hydrated]);
@@ -379,52 +426,6 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
     return session;
   };
 
-  const loginStaffWithSupabase = async (
-    email: string,
-    password: string
-  ): Promise<{ ok: boolean; error?: string }> => {
-    const supabase = getSupabaseClient();
-    if (!supabase) {
-      return { ok: false, error: "Supabase no está configurado." };
-    }
-    const clean = email.trim().toLowerCase();
-    const { error: authErr } = await supabase.auth.signInWithPassword({
-      email: clean,
-      password,
-    });
-    if (authErr) {
-      return { ok: false, error: authErr.message };
-    }
-    const { data: barber, error: brbErr } = await supabase
-      .from("barbers")
-      .select("id, tenant_id, email_google, role, name, is_active")
-      .ilike("email_google", clean)
-      .eq("is_active", true)
-      .maybeSingle();
-
-    if (brbErr || !barber) {
-      await supabase.auth.signOut().catch(() => undefined);
-      return {
-        ok: false,
-        error: "Cuenta autenticada, pero este correo no está registrado como barbero activo.",
-      };
-    }
-
-    setSupabaseAuthed(true);
-    setState((prev) => ({
-      ...prev,
-      session: {
-        email: barber.email_google,
-        name: barber.name,
-        role: barber.role,
-        tenantId: barber.tenant_id,
-        barberId: barber.id,
-      },
-    }));
-    await loadSupabaseWorkspace();
-    return { ok: true };
-  };
-
   const loginStaffWithGoogle = async (
     redirectPath = "/panel/agenda"
   ): Promise<{ ok: boolean; error?: string }> => {
@@ -436,11 +437,14 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
       typeof window !== "undefined"
         ? `${window.location.origin}${redirectPath}`
         : undefined;
-    const { error } = await supabase.auth.signInWithOAuth({
+    const { data, error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: redirectTo ? { redirectTo } : undefined,
     });
     if (error) return { ok: false, error: error.message };
+    if (data?.url && typeof window !== "undefined") {
+      window.location.assign(data.url);
+    }
     return { ok: true };
   };
 
@@ -809,6 +813,9 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
       const netUsd = appliedDiscount
         ? Math.max(0, Number((target.amountUsdRef - appliedDiscount.amountUsd).toFixed(2)))
         : target.amountUsdRef;
+      const totalDiscountUsd = appliedDiscount
+        ? Number(((target.discountUsd ?? 0) + appliedDiscount.amountUsd).toFixed(2))
+        : target.discountUsd;
 
       const aptPatch: Record<string, unknown> = { status };
       if (payment) {
@@ -817,7 +824,7 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
         aptPatch.amount_paid_raw = payment.amountRaw;
         aptPatch.amount_usd_ref = netUsd;
         if (appliedDiscount) {
-          aptPatch.discount_usd = appliedDiscount.amountUsd;
+          aptPatch.discount_usd = totalDiscountUsd;
           aptPatch.discount_reason = appliedDiscount.reason;
         }
       }
@@ -876,7 +883,7 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
                       amountUsdRef: netUsd,
                       ...(appliedDiscount
                         ? {
-                            discountUsd: appliedDiscount.amountUsd,
+                            discountUsd: totalDiscountUsd,
                             discountReason: appliedDiscount.reason,
                           }
                         : {}),
@@ -906,6 +913,18 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
         input.loyaltyRewardsClaimed ?? existingRecord?.loyaltyRewardsClaimed ?? 0,
       referralCreditUsd: input.referralCreditUsd ?? existingRecord?.referralCreditUsd ?? 0,
       referralsCount: input.referralsCount ?? existingRecord?.referralsCount ?? 0,
+      referredByClientId:
+        input.referredByClientId !== undefined
+          ? input.referredByClientId
+          : existingRecord?.referredByClientId ?? null,
+      referralRewardGranted:
+        input.referralRewardGranted !== undefined
+          ? input.referralRewardGranted
+          : existingRecord?.referralRewardGranted ?? false,
+      reminderSnoozedUntil:
+        input.reminderSnoozedUntil !== undefined
+          ? input.reminderSnoozedUntil
+          : existingRecord?.reminderSnoozedUntil ?? null,
     };
     setState((prev) => {
       const exists = prev.clients.some((c) => c.id === saved.id);
@@ -1262,9 +1281,24 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteService = (serviceId: string) => {
+    const hasAppointments = state.appointments.some((a) => a.serviceId === serviceId);
+    if (hasAppointments) {
+      setState((prev) => ({
+        ...prev,
+        services: prev.services.map((s) =>
+          s.id === serviceId ? { ...s, isActive: false } : s
+        ),
+        lastSyncedAt: new Date().toISOString(),
+      }));
+      void runSb((sb) =>
+        sb.from("services").update({ is_active: false }).eq("id", serviceId)
+      );
+      return;
+    }
     setState((prev) => ({
       ...prev,
       services: prev.services.filter((s) => s.id !== serviceId),
+      lastSyncedAt: new Date().toISOString(),
     }));
     void runSb((sb) => sb.from("services").delete().eq("id", serviceId));
   };
@@ -1598,12 +1632,12 @@ export function ElKorteProvider({ children }: { children: React.ReactNode }) {
       value={{
         state,
         hydrated,
+        authChecking,
         isOffline,
         supabaseAuthed,
         syncError,
         refreshWorkspace: loadSupabaseWorkspace,
         loginStaffByEmail,
-        loginStaffWithSupabase,
         loginStaffWithGoogle,
         logoutStaff,
         switchAdminTenant,

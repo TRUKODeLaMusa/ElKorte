@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, LogOut, Pencil, Plus, RotateCcw, Shield, Trash2, X } from "lucide-react";
 import { useElKorte } from "@/lib/store";
@@ -18,9 +18,9 @@ export default function SuperAdminPage() {
   const {
     state,
     hydrated,
+    authChecking,
     syncError,
     loginStaffByEmail,
-    loginStaffWithSupabase,
     loginStaffWithGoogle,
     logoutStaff,
     adminUpdateTenant,
@@ -31,7 +31,6 @@ export default function SuperAdminPage() {
   } = useElKorte();
 
   const [emailInput, setEmailInput] = useState(isSupabaseConfigured ? "" : "admin@elkorte.app");
-  const [passwordInput, setPasswordInput] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState("");
   const [showNew, setShowNew] = useState(false);
@@ -52,10 +51,18 @@ export default function SuperAdminPage() {
   const [editError, setEditError] = useState("");
   const [confirmDeleteTenantId, setConfirmDeleteTenantId] = useState<string | null>(null);
 
-  if (!hydrated) {
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const qs = new URLSearchParams(window.location.search);
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const errDesc = qs.get("error_description") || hash.get("error_description") || qs.get("error") || hash.get("error");
+    if (errDesc) setAuthError(errDesc);
+  }, []);
+
+  if (!hydrated || authChecking) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0B0D0F] text-[#9CA3AF]">
-        Cargando Admin Maestro...
+        {authChecking ? "Verificando sesión de Google..." : "Cargando Admin Maestro..."}
       </div>
     );
   }
@@ -76,79 +83,62 @@ export default function SuperAdminPage() {
               Control central de barberías, planes, estados y cuotas de El Korte.
             </p>
           </div>
-          <div className="space-y-2">
-            <label className="text-xs text-[#C9CDD3]">
-              {isSupabaseConfigured ? (
-                "Correo Super-Admin (Supabase Auth)"
-              ) : (
-                <>
+          {isSupabaseConfigured ? (
+            <div className="space-y-3">
+              <p className="text-center text-xs text-[#C9CDD3]">
+                Acceso exclusivo mediante cuenta Google autorizada como Super-Admin.
+              </p>
+              {(authError || syncError) && (
+                <p className="text-center text-xs text-red-400">{authError || syncError}</p>
+              )}
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={async () => {
+                  setAuthError("");
+                  setAuthLoading(true);
+                  const res = await loginStaffWithGoogle("/admin");
+                  setAuthLoading(false);
+                  if (!res.ok && res.error) setAuthError(res.error);
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF00] py-3 text-sm font-bold text-[#0B0D0F] hover:brightness-105 disabled:opacity-50"
+              >
+                <Shield className="h-4 w-4" />
+                {authLoading ? "Redirigiendo a Google..." : "Continuar con Google"}
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <label className="text-xs text-[#C9CDD3]">
                   Correo Google autorizado (demo:{" "}
                   <span className="font-mono text-[#D4FF00]">admin@elkorte.app</span>)
-                </>
-              )}
-            </label>
-            <input
-              type="email"
-              value={emailInput}
-              onChange={(e) => setEmailInput(e.target.value)}
-              placeholder="admin@elkorte.app"
-              className="w-full rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3.5 py-2.5 text-sm text-[#F4F1EA]"
-            />
-            {isSupabaseConfigured && (
-              <input
-                type="password"
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="Contraseña"
-                className="w-full rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3.5 py-2.5 text-sm text-[#F4F1EA]"
-              />
-            )}
-            {authError && <p className="text-xs text-red-400">{authError}</p>}
-          </div>
-          <button
-            type="button"
-            disabled={authLoading}
-            onClick={async () => {
-              if (isSupabaseConfigured) {
-                if (!emailInput.trim() || !passwordInput) {
-                  setAuthError("Ingresa correo y contraseña.");
-                  return;
-                }
-                setAuthLoading(true);
-                const res = await loginStaffWithSupabase(emailInput, passwordInput);
-                setAuthLoading(false);
-                if (!res.ok) {
-                  setAuthError(res.error || "Credenciales inválidas.");
-                } else {
-                  setAuthError("");
-                }
-                return;
-              }
-              const s = loginStaffByEmail(emailInput);
-              if (!s || s.role !== "SUPER_ADMIN") {
-                setAuthError("Este correo no tiene permisos de Administrador Maestro.");
-              } else {
-                setAuthError("");
-              }
-            }}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF00] py-3 text-sm font-bold text-[#0B0D0F] disabled:opacity-50"
-          >
-            <Shield className="h-4 w-4" />
-            {authLoading ? "Verificando..." : "Entrar como Super-Admin"}
-          </button>
-          {isSupabaseConfigured && (
-            <button
-              type="button"
-              disabled={authLoading}
-              onClick={async () => {
-                setAuthError("");
-                const res = await loginStaffWithGoogle("/admin");
-                if (!res.ok && res.error) setAuthError(res.error);
-              }}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#1F242B] bg-[#0B0D0F] py-2.5 text-xs font-bold text-[#F4F1EA] hover:border-[#D4FF00]/60 disabled:opacity-50"
-            >
-              Continuar con Google
-            </button>
+                </label>
+                <input
+                  type="email"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="admin@elkorte.app"
+                  className="w-full rounded-xl border border-[#1F242B] bg-[#0B0D0F] px-3.5 py-2.5 text-sm text-[#F4F1EA]"
+                />
+                {authError && <p className="text-xs text-red-400">{authError}</p>}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const s = loginStaffByEmail(emailInput);
+                  if (!s || s.role !== "SUPER_ADMIN") {
+                    setAuthError("Este correo no tiene permisos de Administrador Maestro.");
+                  } else {
+                    setAuthError("");
+                  }
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF00] py-3 text-sm font-bold text-[#0B0D0F]"
+              >
+                <Shield className="h-4 w-4" />
+                Entrar como Super-Admin
+              </button>
+            </>
           )}
           <div className="text-center">
             <Link href="/" className="text-xs text-[#9CA3AF] hover:text-[#F4F1EA]">

@@ -85,7 +85,11 @@ CREATE POLICY "barbers_staff_read" ON barbers
 DROP POLICY IF EXISTS "barbers_tenant_write" ON barbers;
 CREATE POLICY "barbers_tenant_write" ON barbers
   FOR ALL USING ((tenant_id = current_barber_tenant_id() AND (is_tenant_owner() OR id = current_barber_id())) OR is_super_admin())
-  WITH CHECK ((tenant_id = current_barber_tenant_id() AND (is_tenant_owner() OR id = current_barber_id())) OR is_super_admin());
+  WITH CHECK (
+    is_super_admin()
+    OR (tenant_id = current_barber_tenant_id() AND is_tenant_owner() AND role <> 'SUPER_ADMIN')
+    OR (tenant_id = current_barber_tenant_id() AND id = current_barber_id() AND role = current_barber_role())
+  );
 
 -- Services
 DROP POLICY IF EXISTS "services_public_read" ON services;
@@ -98,10 +102,21 @@ CREATE POLICY "services_tenant_write" ON services
   WITH CHECK ((tenant_id = current_barber_tenant_id() AND (is_tenant_owner() OR barber_id = current_barber_id())) OR is_super_admin());
 
 -- Clients: privados por tenant (reservas públicas pasan por API route / Service Role)
+-- Solo OWNER o SUPER_ADMIN pueden eliminar fichas; todo el staff del tenant puede leer/crear/editar.
 DROP POLICY IF EXISTS "clients_tenant_isolation" ON clients;
-CREATE POLICY "clients_tenant_isolation" ON clients
-  FOR ALL USING (tenant_id = current_barber_tenant_id() OR is_super_admin())
+DROP POLICY IF EXISTS "clients_tenant_select" ON clients;
+DROP POLICY IF EXISTS "clients_tenant_insert" ON clients;
+DROP POLICY IF EXISTS "clients_tenant_update" ON clients;
+DROP POLICY IF EXISTS "clients_tenant_delete" ON clients;
+CREATE POLICY "clients_tenant_select" ON clients
+  FOR SELECT USING (tenant_id = current_barber_tenant_id() OR is_super_admin());
+CREATE POLICY "clients_tenant_insert" ON clients
+  FOR INSERT WITH CHECK (tenant_id = current_barber_tenant_id() OR is_super_admin());
+CREATE POLICY "clients_tenant_update" ON clients
+  FOR UPDATE USING (tenant_id = current_barber_tenant_id() OR is_super_admin())
   WITH CHECK (tenant_id = current_barber_tenant_id() OR is_super_admin());
+CREATE POLICY "clients_tenant_delete" ON clients
+  FOR DELETE USING ((tenant_id = current_barber_tenant_id() AND is_tenant_owner()) OR is_super_admin());
 
 -- OTP: solo accesible vía service_role desde endpoints del servidor
 DROP POLICY IF EXISTS "otp_deny_direct_client" ON otp_verifications;

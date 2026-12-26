@@ -61,7 +61,9 @@ export default function ReservaStatusPage() {
       return;
     }
     let cancelled = false;
-    fetch(`/api/public/appointments/${encodeURIComponent(token)}`)
+    fetch(`/api/public/appointments/${encodeURIComponent(token)}`, {
+      signal: AbortSignal.timeout(6000),
+    })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data?.ok || data.mode !== "supabase" || !data.appointment || !data.tenant) {

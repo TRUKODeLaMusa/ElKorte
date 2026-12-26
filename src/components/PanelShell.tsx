@@ -1,12 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarDays,
   LogOut,
-  Mail,
   Settings,
   Shield,
   Users,
@@ -29,38 +28,29 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
   const {
     state,
     hydrated,
+    authChecking,
     isOffline,
     syncError,
     loginStaffByEmail,
-    loginStaffWithSupabase,
     loginStaffWithGoogle,
     logoutStaff,
     switchAdminTenant,
   } = useElKorte();
-  const [sbEmail, setSbEmail] = useState("");
-  const [sbPassword, setSbPassword] = useState("");
   const [sbLoading, setSbLoading] = useState(false);
   const [sbError, setSbError] = useState("");
 
-  const handleSupabaseLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!sbEmail.trim() || !sbPassword) {
-      setSbError("Ingresa tu correo y contraseña.");
-      return;
-    }
-    setSbLoading(true);
-    setSbError("");
-    const res = await loginStaffWithSupabase(sbEmail, sbPassword);
-    setSbLoading(false);
-    if (!res.ok) {
-      setSbError(res.error || "No se pudo iniciar sesión.");
-    }
-  };
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const qs = new URLSearchParams(window.location.search);
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const errDesc = qs.get("error_description") || hash.get("error_description") || qs.get("error") || hash.get("error");
+    if (errDesc) setSbError(errDesc);
+  }, []);
 
-  if (!hydrated) {
+  if (!hydrated || authChecking) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0B0D0F] text-[#9CA3AF]">
-        Cargando panel...
+        {authChecking ? "Verificando sesión de Google..." : "Cargando panel..."}
       </div>
     );
   }
@@ -76,7 +66,7 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
             </h1>
             <p className="mt-1 text-xs text-[#9CA3AF]">
               {isSupabaseConfigured
-                ? "Inicia sesión con tu cuenta de staff autorizada."
+                ? "Inicia sesión únicamente con tu cuenta de Google autorizada."
                 : "Selector rápido en modo demo local."}
             </p>
           </div>
@@ -88,52 +78,20 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
                 disabled={sbLoading}
                 onClick={async () => {
                   setSbError("");
+                  setSbLoading(true);
                   const res = await loginStaffWithGoogle(pathname || "/panel/agenda");
+                  setSbLoading(false);
                   if (!res.ok && res.error) setSbError(res.error);
                 }}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#1F242B] bg-[#0B0D0F] py-2.5 text-xs font-bold text-[#F4F1EA] hover:border-[#D4FF00]/60 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF00] py-3 text-sm font-bold text-[#0B0D0F] hover:brightness-105 disabled:opacity-50"
               >
-                Continuar con Google
+                {sbLoading ? "Redirigiendo a Google..." : "Continuar con Google"}
               </button>
-              {syncError && (
-                <p className="text-[11px] font-semibold text-red-400">{syncError}</p>
+              {(sbError || syncError) && (
+                <p className="text-center text-[11px] font-semibold text-red-400">
+                  {sbError || syncError}
+                </p>
               )}
-              <div className="text-center text-[10px] uppercase tracking-wider text-[#6B7280]">
-                o con correo y contraseña
-              </div>
-              <form
-                onSubmit={handleSupabaseLogin}
-                className="space-y-2.5 rounded-xl border border-[#1F242B] bg-[#0B0D0F] p-4"
-              >
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#D4FF00]">
-                  <Mail className="h-3.5 w-3.5" />
-                  Iniciar sesión con Supabase
-                </div>
-                <input
-                  type="email"
-                  value={sbEmail}
-                  onChange={(e) => setSbEmail(e.target.value)}
-                  placeholder="correo@barberia.ve"
-                  className="w-full rounded-lg border border-[#1F242B] bg-[#161A1E] px-3 py-2 text-xs text-[#F4F1EA] focus:border-[#D4FF00] focus:outline-none"
-                />
-                <input
-                  type="password"
-                  value={sbPassword}
-                  onChange={(e) => setSbPassword(e.target.value)}
-                  placeholder="Contraseña"
-                  className="w-full rounded-lg border border-[#1F242B] bg-[#161A1E] px-3 py-2 text-xs text-[#F4F1EA] focus:border-[#D4FF00] focus:outline-none"
-                />
-                {sbError && (
-                  <p className="text-[11px] font-semibold text-red-400">{sbError}</p>
-                )}
-                <button
-                  type="submit"
-                  disabled={sbLoading}
-                  className="w-full rounded-lg bg-[#D4FF00] py-2 text-xs font-bold text-[#0B0D0F] hover:brightness-105 disabled:opacity-50"
-                >
-                  {sbLoading ? "Verificando..." : "Entrar con correo"}
-                </button>
-              </form>
             </div>
           ) : (
             <div className="space-y-2.5">

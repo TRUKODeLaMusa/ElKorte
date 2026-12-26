@@ -41,6 +41,7 @@ export default function PanelAjustesPage() {
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<ServiceDraft | null>(null);
+  const [confirmDeleteServiceId, setConfirmDeleteServiceId] = useState<string | null>(null);
 
   const [newDraft, setNewDraft] = useState<ServiceDraft>({
     barberId: isIndividualBarber ? state.session?.barberId || "" : "",
@@ -457,14 +458,22 @@ export default function PanelAjustesPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          if (window.confirm(`¿Eliminar el servicio "${s.name}"?`)) {
+                          if (confirmDeleteServiceId === s.id) {
                             deleteService(s.id);
+                            setConfirmDeleteServiceId(null);
+                          } else {
+                            setConfirmDeleteServiceId(s.id);
                           }
                         }}
                         title="Eliminar servicio"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#1F242B] bg-[#161A1E] text-[#9CA3AF] hover:text-red-400"
+                        className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg border px-2 text-xs font-bold transition ${
+                          confirmDeleteServiceId === s.id
+                            ? "border-red-500 bg-red-600 text-white"
+                            : "w-8 border-[#1F242B] bg-[#161A1E] text-[#9CA3AF] hover:text-red-400"
+                        }`}
                       >
                         <Trash2 className="h-4 w-4" />
+                        {confirmDeleteServiceId === s.id ? "¿Seguro?" : null}
                       </button>
                     </div>
                   )}
